@@ -182,7 +182,6 @@ describe('Page controller helpers', () => {
     message.data.repeaters.repeaterOptionName = [
       {
         repeaterComponentName: 'Frodo',
-        // @ts-expect-error: repeaterComponentDate can be null for testing purposes
         repeaterComponentDate: null
       }
     ]
