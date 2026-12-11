@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto'
 
 import { FormModel } from '@defra/forms-engine-plugin/engine/models/FormModel.js'
 import {
+  buildCheckboxComponent,
   buildDefinition,
   buildFileUploadComponent,
   buildFileUploadPage,
   buildQuestionPage,
+  buildRepeaterPage,
   buildSummaryPage,
   buildTextFieldComponent
 } from '@defra/forms-model/stubs'
@@ -39,6 +41,96 @@ jest.mock('nunjucks', () => {
     configure: jest.fn(() => environment)
   }
 })
+
+/**
+ * A form with an optional checkbox question and a repeater whose
+ * items hold a required name and an optional checkbox question
+ */
+const optionalListFormDefinition = buildDefinition({
+  ...exampleNotifyFormDefinition,
+  pages: [
+    buildQuestionPage({
+      title: '',
+      path: '/name',
+      components: [
+        buildTextFieldComponent({
+          id: 'a1f3c0de-1111-4a1a-9a1a-000000000001',
+          title: 'Your name',
+          name: 'nameField',
+          options: { required: true }
+        })
+      ],
+      id: 'a1f3c0de-1111-4a1a-9a1a-000000000101'
+    }),
+    buildQuestionPage({
+      title: '',
+      path: '/optional-characters',
+      components: [
+        buildCheckboxComponent({
+          id: 'a1f3c0de-1111-4a1a-9a1a-000000000002',
+          title: 'Any other characters?',
+          name: 'optionalCharacters',
+          options: { required: false },
+          list: '89dc874e-5f22-4c9e-9f7c-ee614ef5a3fe'
+        })
+      ],
+      id: 'a1f3c0de-1111-4a1a-9a1a-000000000102'
+    }),
+    buildRepeaterPage({
+      title: '',
+      path: '/companions',
+      components: [
+        buildTextFieldComponent({
+          id: 'a1f3c0de-1111-4a1a-9a1a-000000000003',
+          title: 'Companion name',
+          name: 'companionName',
+          options: { required: true }
+        }),
+        buildCheckboxComponent({
+          id: 'a1f3c0de-1111-4a1a-9a1a-000000000004',
+          title: 'Companion friends',
+          name: 'companionFriends',
+          options: { required: false },
+          list: '89dc874e-5f22-4c9e-9f7c-ee614ef5a3fe'
+        })
+      ],
+      id: 'a1f3c0de-1111-4a1a-9a1a-000000000103',
+      repeat: {
+        options: { name: 'companions', title: 'Companion' },
+        schema: { min: 1, max: 5 }
+      }
+    }),
+    buildSummaryPage({
+      id: 'a1f3c0de-1111-4a1a-9a1a-000000000104',
+      title: 'Summary',
+      path: '/summary'
+    })
+  ]
+})
+
+/**
+ * Format a submission against the optional list form
+ * @param {Record<string, any>} main
+ * @param {Record<string, any>[]} companions
+ * @returns {string}
+ */
+function formatOptionalListForm(main, companions) {
+  const message = buildFormAdapterSubmissionMessage({
+    ...exampleNotifyFormMessage,
+    data: {
+      main: { nameField: 'Test User', ...main },
+      repeaters: { companions },
+      files: {}
+    }
+  })
+
+  const formModel = new FormModel(optionalListFormDefinition, {
+    basePath: '/'
+  })
+  const translator = formModel.createTranslator(EN_GB)
+
+  return formatter(message, optionalListFormDefinition, translator)
+}
 
 describe('User answers formatter v1', () => {
   describe('formatter', () => {
@@ -904,6 +996,102 @@ Not provided`)
       expect(output).toContain('# Who are your favourite LotR characters?')
       expect(output).not.toContain('Sauron')
       expect(output).not.toContain('* Gandalf')
+    })
+
+    it('should skip optional checkbox fields with an empty array', () => {
+      const output = formatOptionalListForm({ optionalCharacters: [] }, [
+        { companionName: 'Sam' }
+      ])
+
+      expect(output).toContain('# Your name\n\nTest User')
+      expect(output).not.toContain('# Any other characters?')
+    })
+
+    it('should skip optional list fields where no list item matches the value', () => {
+      const output = formatOptionalListForm(
+        { optionalCharacters: ['Sauron'] },
+        [{ companionName: 'Sam' }]
+      )
+
+      expect(output).toContain('# Your name\n\nTest User')
+      expect(output).not.toContain('# Any other characters?')
+      expect(output).not.toContain('Sauron')
+    })
+
+    it('should include optional checkbox fields that have been answered', () => {
+      const output = formatOptionalListForm({ optionalCharacters: ['Bilbo'] }, [
+        { companionName: 'Sam' }
+      ])
+
+      expect(output).toContain('# Any other characters?\n\nBilbo')
+    })
+
+    it('should skip repeater components with an undefined value', () => {
+      const output = formatOptionalListForm({}, [
+        { companionName: 'Sam', companionFriends: undefined },
+        { companionFriends: ['Frodo'] }
+      ])
+
+      expect(output).toContain('# Companion 1\n\n## Companion name\n\nSam')
+      expect(output).not.toContain(
+        '# Companion 1\n\n## Companion name\n\nSam\n\n## Companion friends'
+      )
+      // The second item is missing its name key entirely
+      expect(output).toContain('# Companion 2\n\n## Companion friends\n\nFrodo')
+    })
+
+    it('should skip optional repeater checkbox fields with an empty array', () => {
+      const output = formatOptionalListForm({}, [
+        { companionName: 'Sam', companionFriends: [] },
+        { companionName: 'Merry', companionFriends: ['Frodo', 'Bilbo'] }
+      ])
+
+      expect(output).toBe(`# Your name
+
+Test User
+
+# Companion 1
+
+## Companion name
+
+Sam
+
+# Companion 2
+
+## Companion name
+
+Merry
+
+## Companion friends
+
+* Frodo
+* Bilbo`)
+    })
+
+    it('should skip optional repeater list fields where no list item matches the value', () => {
+      const output = formatOptionalListForm({}, [
+        { companionName: 'Sam', companionFriends: ['Sauron'] }
+      ])
+
+      expect(output).toBe(`# Your name
+
+Test User
+
+# Companion 1
+
+## Companion name
+
+Sam`)
+    })
+
+    it('should drop repeater items where only optional components are empty', () => {
+      const output = formatOptionalListForm({}, [
+        { companionName: 'Sam' },
+        { companionName: null, companionFriends: [] }
+      ])
+
+      expect(output).toContain('# Companion 1')
+      expect(output).not.toContain('# Companion 2')
     })
   })
 

@@ -130,12 +130,20 @@ function processRepeaterItem(itemLabel, componentFields, itemData, translator) {
       continue
     }
 
-    const componentLabel = escapeContent(
-      tComponent(/** @type {ComponentDef} */ (componentField), 'title')
-    )
     const componentAnswer = componentField.getDisplayStringFromFormValue(
       /** @type {any} */ (componentValue),
       translator
+    )
+
+    // Skip if optional and the display string is empty (e.g. an empty checkbox array)
+    const isRequired = componentField.options?.required ?? true
+
+    if (!isRequired && componentAnswer === '') {
+      continue
+    }
+
+    const componentLabel = escapeContent(
+      tComponent(/** @type {ComponentDef} */ (componentField), 'title')
     )
 
     // Question text uses heading level 2 (##), answer beneath with blank line separation
