@@ -1,36 +1,15 @@
 import { randomUUID } from 'node:crypto'
 
-import { createTranslator } from '@defra/forms-engine-plugin/engine/i18n/createTranslator.js'
 import { FormModel } from '@defra/forms-engine-plugin/engine/models/FormModel.js'
-import { ComponentType } from '@defra/forms-model'
 import {
-  buildAutoCompleteComponent,
   buildCheckboxComponent,
-  buildDateComponent,
-  buildDeclarationFieldComponent,
   buildDefinition,
-  buildEastingNorthingFieldComponent,
-  buildEmailAddressFieldComponent,
   buildFileUploadComponent,
   buildFileUploadPage,
-  buildGeospatialFieldComponent,
-  buildLatLongFieldComponent,
-  buildList,
-  buildMetaData,
-  buildMonthYearFieldComponent,
-  buildMultilineTextFieldComponent,
-  buildNationalGridFieldNumberFieldComponent,
-  buildNumberFieldComponent,
-  buildOsGridRefFieldComponent,
   buildQuestionPage,
-  buildRadioComponent,
   buildRepeaterPage,
-  buildSelectFieldComponent,
   buildSummaryPage,
-  buildTelephoneNumberFieldComponent,
-  buildTextFieldComponent,
-  buildUkAddressFieldComponent,
-  buildYesNoFieldComponent
+  buildTextFieldComponent
 } from '@defra/forms-model/stubs'
 
 import { EN_GB } from '~/src/i18n/translations-helper.js'
@@ -52,7 +31,6 @@ import {
   yesNoMessage
 } from '~/src/service/mappers/formatters/__stubs__/notify.js'
 import { formatter } from '~/src/service/mappers/formatters/user/v1.js'
-import { createAndPopulatei18nInstance } from '~/src/service/notify.js'
 
 jest.mock('nunjucks', () => {
   const environment = {
@@ -65,264 +43,101 @@ jest.mock('nunjucks', () => {
 })
 
 /**
- * Creates a test translator for the given form metadata and definition in the specified language.
- * @param {FormMetadata} formMetadata
- * @param {FormDefinition} formDefinition
- * @param {string} language
- * @returns {Translator}
+ * A form with an optional checkbox question and a repeater whose
+ * items hold a required name and an optional checkbox question
  */
-function createTestTranslator(formMetadata, formDefinition, language) {
-  const i18nInstance = createAndPopulatei18nInstance(
-    formMetadata,
-    formDefinition
-  )
-  return createTranslator(i18nInstance, language)
-}
+const optionalListFormDefinition = buildDefinition({
+  ...exampleNotifyFormDefinition,
+  pages: [
+    buildQuestionPage({
+      title: '',
+      path: '/name',
+      components: [
+        buildTextFieldComponent({
+          id: 'a1f3c0de-1111-4a1a-9a1a-000000000001',
+          title: 'Your name',
+          name: 'nameField',
+          options: { required: true }
+        })
+      ],
+      id: 'a1f3c0de-1111-4a1a-9a1a-000000000101'
+    }),
+    buildQuestionPage({
+      title: '',
+      path: '/optional-characters',
+      components: [
+        buildCheckboxComponent({
+          id: 'a1f3c0de-1111-4a1a-9a1a-000000000002',
+          title: 'Any other characters?',
+          name: 'optionalCharacters',
+          options: { required: false },
+          list: '89dc874e-5f22-4c9e-9f7c-ee614ef5a3fe'
+        })
+      ],
+      id: 'a1f3c0de-1111-4a1a-9a1a-000000000102'
+    }),
+    buildRepeaterPage({
+      title: '',
+      path: '/companions',
+      components: [
+        buildTextFieldComponent({
+          id: 'a1f3c0de-1111-4a1a-9a1a-000000000003',
+          title: 'Companion name',
+          name: 'companionName',
+          options: { required: true }
+        }),
+        buildCheckboxComponent({
+          id: 'a1f3c0de-1111-4a1a-9a1a-000000000004',
+          title: 'Companion friends',
+          name: 'companionFriends',
+          options: { required: false },
+          list: '89dc874e-5f22-4c9e-9f7c-ee614ef5a3fe'
+        })
+      ],
+      id: 'a1f3c0de-1111-4a1a-9a1a-000000000103',
+      repeat: {
+        options: { name: 'companions', title: 'Companion' },
+        schema: { min: 1, max: 5 }
+      }
+    }),
+    buildSummaryPage({
+      id: 'a1f3c0de-1111-4a1a-9a1a-000000000104',
+      title: 'Summary',
+      path: '/summary'
+    })
+  ]
+})
 
-const testFormMetadata = buildMetaData({})
+/**
+ * Format a submission against the optional list form
+ * @param {Record<string, any>} main
+ * @param {Record<string, any>[]} companions
+ * @returns {string}
+ */
+function formatOptionalListForm(main, companions) {
+  const message = buildFormAdapterSubmissionMessage({
+    ...exampleNotifyFormMessage,
+    data: {
+      main: { nameField: 'Test User', ...main },
+      repeaters: { companions },
+      files: {}
+    }
+  })
+
+  const formModel = new FormModel(optionalListFormDefinition, {
+    basePath: '/'
+  })
+  const translator = formModel.createTranslator(EN_GB)
+
+  return formatter(message, optionalListFormDefinition, translator)
+}
 
 describe('User answers formatter v1', () => {
   describe('formatter', () => {
-    describe('optional unanswered components', () => {
-      const options = { required: false }
-      const list = 'answers'
-      const components = [
-        buildTextFieldComponent({ options }),
-        buildMultilineTextFieldComponent({ options }),
-        buildEmailAddressFieldComponent({ options }),
-        buildTelephoneNumberFieldComponent({ options }),
-        buildNumberFieldComponent({ options }),
-        buildDateComponent({ options }),
-        buildMonthYearFieldComponent({ options }),
-        buildYesNoFieldComponent({ options }),
-        buildSelectFieldComponent({
-          name: 'select',
-          title: 'Select',
-          list,
-          options
-        }),
-        buildAutoCompleteComponent({ list, options }),
-        buildRadioComponent({ list, options }),
-        buildCheckboxComponent({ list, options }),
-        buildUkAddressFieldComponent({ options }),
-        buildEastingNorthingFieldComponent({ id: randomUUID(), options }),
-        buildLatLongFieldComponent({ id: randomUUID(), options }),
-        buildNationalGridFieldNumberFieldComponent({
-          id: randomUUID(),
-          options
-        }),
-        buildOsGridRefFieldComponent({ id: randomUUID(), options }),
-        buildGeospatialFieldComponent({ options }),
-        buildFileUploadComponent({ options }),
-        buildDeclarationFieldComponent({ options })
-      ]
-
-      const emptyValues = components.flatMap((component) => [
-        { component, emptyValue: undefined, valueName: 'undefined' },
-        { component, emptyValue: null, valueName: 'null' }
-      ])
-
-      it.each(emptyValues)(
-        'shows Not provided for a main optional $component.type with $valueName',
-        ({ component, emptyValue }) => {
-          const definition = buildDefinition({
-            pages: [
-              buildQuestionPage({ components: [structuredClone(component)] })
-            ],
-            lists: [buildList({ name: list })]
-          })
-          const value = Object.fromEntries([[component.name, emptyValue]])
-          const message = buildFormAdapterSubmissionMessage({
-            data: {
-              main: value,
-              repeaters: {},
-              files: {}
-            }
-          })
-          const translator = createTestTranslator(
-            testFormMetadata,
-            definition,
-            EN_GB
-          )
-
-          expect(formatter(message, definition, translator)).toBe(
-            `# ${component.title}\n\nNot provided`
-          )
-        }
-      )
-
-      it.each(emptyValues)(
-        'shows Not provided for a repeater optional $component.type with $valueName',
-        ({ component, emptyValue }) => {
-          const definition = buildDefinition({
-            pages: [
-              buildRepeaterPage({
-                components: [
-                  buildTextFieldComponent({
-                    id: randomUUID(),
-                    name: 'answered',
-                    title: 'Answered',
-                    options: { required: true }
-                  }),
-                  structuredClone(component)
-                ]
-              })
-            ],
-            lists: [buildList({ name: list })]
-          })
-          const message = buildFormAdapterSubmissionMessage({
-            data: {
-              main: {},
-              repeaters: {
-                fawfed: [
-                  {
-                    answered: 'Present',
-                    ...Object.fromEntries([[component.name, emptyValue]])
-                  }
-                ]
-              },
-              files: {}
-            }
-          })
-          const translator = createTestTranslator(
-            testFormMetadata,
-            definition,
-            EN_GB
-          )
-
-          expect(formatter(message, definition, translator)).toBe(
-            `# Simple question responses 1\n\n## Answered\n\nPresent\n\n## ${component.title}\n\nNot provided`
-          )
-        }
-      )
-
-      it.each([
-        buildCheckboxComponent({ list, options }),
-        buildGeospatialFieldComponent({ options }),
-        buildFileUploadComponent({ options })
-      ])(
-        'shows Not provided for an empty optional $type array in Welsh',
-        (component) => {
-          const definition = buildDefinition({
-            pages: [buildQuestionPage({ components: [component] })],
-            lists: [buildList({ name: list })]
-          })
-          const message = buildFormAdapterSubmissionMessage({
-            data: {
-              main:
-                component.type === ComponentType.FileUploadField
-                  ? {}
-                  : { [component.name]: [] },
-              repeaters: {},
-              files:
-                component.type === ComponentType.FileUploadField
-                  ? { [component.name]: [] }
-                  : {}
-            }
-          })
-          const translator = createTestTranslator(
-            testFormMetadata,
-            definition,
-            'cy'
-          )
-
-          expect(formatter(message, definition, translator)).toBe(
-            `# ${component.title}\n\nHeb ei ddarparu`
-          )
-        }
-      )
-
-      it('shows Welsh Not provided answers for empty arrays in an answered repeater item', () => {
-        const definition = buildDefinition({
-          pages: [
-            buildRepeaterPage({
-              components: [
-                buildTextFieldComponent({
-                  name: 'answered',
-                  title: 'Answered',
-                  options: { required: true }
-                }),
-                buildCheckboxComponent({ list, options }),
-                buildGeospatialFieldComponent({ options }),
-                buildFileUploadComponent({ options })
-              ]
-            })
-          ],
-          lists: [buildList({ name: list })]
-        })
-        const message = buildFormAdapterSubmissionMessage({
-          data: {
-            main: {},
-            repeaters: {
-              fawfed: [
-                {
-                  answered: 'Present',
-                  FellowshipOfTheRing: [],
-                  GeospatialField: [],
-                  FileUploadField: []
-                }
-              ]
-            },
-            files: {}
-          }
-        })
-        const translator = createTestTranslator(
-          testFormMetadata,
-          definition,
-          'cy'
-        )
-
-        const output = formatter(message, definition, translator)
-
-        expect(output).toContain('## Answered\n\nPresent')
-        expect(output).toContain(
-          '## Which are your favourite characters from the fellowship?\n\nHeb ei ddarparu'
-        )
-        expect(output).toContain(
-          '## Geospatial features of the site\n\nHeb ei ddarparu'
-        )
-        expect(output).toContain('## File Upload Field\n\nHeb ei ddarparu')
-      })
-
-      it('omits empty optional repeater rows but retains a zero answer', () => {
-        const definition = buildDefinition({
-          pages: [
-            buildRepeaterPage({
-              components: [
-                buildTextFieldComponent({ options }),
-                buildNumberFieldComponent({ options })
-              ]
-            })
-          ]
-        })
-        const message = buildFormAdapterSubmissionMessage({
-          data: {
-            main: {},
-            repeaters: {
-              fawfed: [{ TextField: '' }, { TextField: '', year: 0 }]
-            },
-            files: {}
-          }
-        })
-        const translator = createTestTranslator(
-          testFormMetadata,
-          definition,
-          EN_GB
-        )
-
-        expect(formatter(message, definition, translator)).toBe(
-          '# Simple question responses 2\n\n## Text field\n\nNot provided\n\n## Year\n\n0'
-        )
-      })
-    })
-
     it('should return questions with heading level 1', () => {
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(exampleNotifyFormMessage, definition, translator)
 
       // Questions should use heading level 1 (#)
@@ -334,11 +149,8 @@ describe('User answers formatter v1', () => {
 
     it('should include answers below questions', () => {
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(exampleNotifyFormMessage, definition, translator)
 
       expect(output).toContain('# What is your name?\n\nSomeone')
@@ -348,11 +160,8 @@ describe('User answers formatter v1', () => {
 
     it('should use bullet points for checkbox answers', () => {
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(exampleNotifyFormMessage, definition, translator)
 
       // Checkboxes should have bullet points
@@ -362,11 +171,8 @@ describe('User answers formatter v1', () => {
 
     it('should not use bullet points for single radio answer', () => {
       const definition = buildDefinition(pizzaFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(pizzaMessage, definition, translator)
 
       // Radio buttons with single selection should NOT have bullet points
@@ -374,19 +180,15 @@ describe('User answers formatter v1', () => {
       expect(output).not.toContain('* Delivery')
     })
 
-    it('should show Not provided for optional questions with no answer', () => {
+    it('should skip optional questions with no answer', () => {
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(exampleNotifyFormMessage, definition, translator)
 
       // The "Additional details" field is optional and has null value
-      // It should appear in the output but with 'Not provided'
-      expect(output).toContain('# Additional details')
-      expect(output).toContain('Not provided')
+      // It should NOT appear in the output
+      expect(output).not.toContain('# Additional details')
     })
 
     it('should include optional questions that have been answered', () => {
@@ -402,11 +204,8 @@ describe('User answers formatter v1', () => {
       })
 
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(
         messageWithOptionalAnswer,
         definition,
@@ -420,11 +219,8 @@ describe('User answers formatter v1', () => {
 
     it('should show only file names for uploaded files (no links)', () => {
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(exampleNotifyFormMessage, definition, translator)
 
       // File uploads should show file names (no bullet for single file, bullets for multiple)
@@ -436,11 +232,8 @@ describe('User answers formatter v1', () => {
 
     it('should format repeater items with heading level 1 for the item label', () => {
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(exampleNotifyFormMessage, definition, translator)
 
       // Repeater items should be heading level 1
@@ -450,11 +243,8 @@ describe('User answers formatter v1', () => {
 
     it('should format repeater questions with heading level 2 beneath each item', () => {
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(exampleNotifyFormMessage, definition, translator)
 
       // Every question of an item is grouped beneath that item's heading
@@ -473,11 +263,8 @@ Frodo
 
     it('should include repeater item answers', () => {
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(exampleNotifyFormMessage, definition, translator)
 
       // Repeater answers should be included
@@ -489,11 +276,8 @@ Frodo
 
     it('should not generate CSV download links for repeaters', () => {
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(exampleNotifyFormMessage, definition, translator)
 
       // Should NOT contain CSV download links
@@ -503,11 +287,8 @@ Frodo
 
     it('should format UK addresses correctly', () => {
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(exampleNotifyFormMessage, definition, translator)
 
       expect(output).toContain('1 Anywhere Street')
@@ -518,11 +299,8 @@ Frodo
 
     it('should preserve multiline text field formatting', () => {
       const definition = buildDefinition(pizzaFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(pizzaMessage, definition, translator)
 
       // Multiline text should preserve line breaks
@@ -531,11 +309,8 @@ Frodo
 
     it('should handle multiline text with triple backticks', () => {
       const definition = buildDefinition(pizzaFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(pizzaMessage, definition, translator)
 
       // Multiline text with triple backticks should have them escaped to prevent Notify markdown interpretation
@@ -544,11 +319,8 @@ Frodo
 
     it('should handle yes/no field formatting', () => {
       const definition = buildDefinition(yesNoFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(yesNoMessage, definition, translator)
 
       // Multiline text should preserve line breaks
@@ -557,11 +329,8 @@ Frodo
 
     it('should maintain component order from form definition', () => {
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(exampleNotifyFormMessage, definition, translator)
 
       // Check that questions appear in the correct order
@@ -581,11 +350,8 @@ Frodo
 
     it('should not include internal email elements', () => {
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(exampleNotifyFormMessage, definition, translator)
 
       // Should NOT contain elements from internal email
@@ -607,11 +373,8 @@ Frodo
       })
 
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(emptyMessage, definition, translator)
 
       // Should return empty or minimal output
@@ -620,11 +383,8 @@ Frodo
 
     it('should match snapshot for standard form', () => {
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(exampleNotifyFormMessage, definition, translator)
 
       expect(output).toMatchSnapshot()
@@ -647,7 +407,7 @@ Frodo
       expect(output).toMatchSnapshot()
     })
 
-    it('should show optional fields with undefined value using text "Not provided"', () => {
+    it('should skip optional fields with undefined value', () => {
       const messageWithUndefined = buildFormAdapterSubmissionMessage({
         ...exampleNotifyFormMessage,
         data: {
@@ -660,17 +420,14 @@ Frodo
       })
 
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(messageWithUndefined, definition, translator)
 
-      expect(output).toContain('# Additional details\n\nNot provided')
+      expect(output).not.toContain('# Additional details')
     })
 
-    it('should show optional fields with "Not provided"whose display string is empty', () => {
+    it('should skip optional fields whose display string is empty', () => {
       // An empty string survives the null/undefined check, so the field is only
       // dropped once its display string turns out to be empty too
       const messageWithEmptyString = buildFormAdapterSubmissionMessage({
@@ -685,19 +442,16 @@ Frodo
       })
 
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(messageWithEmptyString, definition, translator)
 
-      expect(output).toContain('# Additional details\n\nNot provided')
+      expect(output).not.toContain('# Additional details')
       // The rest of the form is unaffected
       expect(output).toContain('# What is your name?')
     })
 
-    it('should show optional file upload fields with empty array, but with "Not provided"', () => {
+    it('should skip optional file upload fields with empty array', () => {
       const definitionWithOptionalFile = buildDefinition({
         ...exampleNotifyFormDefinition,
         pages: [
@@ -743,11 +497,10 @@ Frodo
         }
       })
 
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definitionWithOptionalFile,
-        EN_GB
-      )
+      const formModel = new FormModel(definitionWithOptionalFile, {
+        basePath: '/'
+      })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(
         messageWithEmptyFile,
         definitionWithOptionalFile,
@@ -756,7 +509,7 @@ Frodo
 
       expect(output).toContain('# Your name')
       expect(output).toContain('Test User')
-      expect(output).toContain('# Optional document\n\nNot provided')
+      expect(output).not.toContain('# Optional document')
     })
 
     it('should skip repeater items with null or empty values', () => {
@@ -784,11 +537,8 @@ Frodo
       })
 
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(
         messageWithNullRepeaterValue,
         definition,
@@ -819,11 +569,8 @@ Frodo
       })
 
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(messageWithUnknownKey, definition, translator)
 
       // Should not include unknown component
@@ -847,11 +594,8 @@ Frodo
       })
 
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(
         messageWithUnknownRepeater,
         definition,
@@ -931,11 +675,10 @@ Frodo
         }
       })
 
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definitionWithRepeaterGuidance,
-        EN_GB
-      )
+      const formModel = new FormModel(definitionWithRepeaterGuidance, {
+        basePath: '/'
+      })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(
         messageWithRepeaterGuidance,
         definitionWithRepeaterGuidance,
@@ -956,11 +699,8 @@ Frodo
 
     it('should handle geospatial fields', () => {
       const definition = geospatialFormDefinition
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(geospatialMessage, definition, translator)
 
       expect(output).toBe(`# Geospatial features of the site
@@ -993,11 +733,8 @@ Latitude, Longitude
 
     it('should handle declaration fields -  english accepted', () => {
       const definition = declarationFormDefinition
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(declarationMessage, definition, translator)
 
       expect(output).toBe(`# Declaration
@@ -1007,11 +744,8 @@ I understand and agree`)
 
     it('should handle declaration fields -  english not provided', () => {
       const definition = declarationFormDefinition
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const declarationMessageLocal = structuredClone(declarationMessage)
       declarationMessageLocal.data.main.DeclarationField = 'false'
       const output = formatter(declarationMessageLocal, definition, translator)
@@ -1041,11 +775,8 @@ Not provided`)
       })
 
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(messageWithEmptyItem, definition, translator)
 
       // The first item holds nothing, so its heading is dropped entirely
@@ -1105,11 +836,10 @@ Not provided`)
         }
       })
 
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definitionWithoutComponents,
-        EN_GB
-      )
+      const formModel = new FormModel(definitionWithoutComponents, {
+        basePath: '/'
+      })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(message, definitionWithoutComponents, translator)
 
       expect(output).toBe('')
@@ -1175,11 +905,8 @@ Not provided`)
         }
       })
 
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definitionWithDetails,
-        EN_GB
-      )
+      const formModel = new FormModel(definitionWithDetails, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(message, definitionWithDetails, translator)
 
       expect(output).toContain('# Team member 1')
@@ -1200,17 +927,12 @@ Not provided`)
       })
 
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(messageWithNoFiles, definition, translator)
 
       // The question is still listed because it is required, but has no answer
-      expect(output).toContain(
-        '# Please add supporting evidence\n\nNot provided'
-      )
+      expect(output).toContain('# Please add supporting evidence\n\n\n')
       expect(output).not.toContain('supporting_evidence.pdf')
     })
 
@@ -1239,11 +961,8 @@ Not provided`)
       })
 
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(messageWithTwoFiles, definition, translator)
 
       expect(output).toContain('* supporting_evidence.pdf')
@@ -1265,11 +984,8 @@ Not provided`)
       })
 
       const definition = buildDefinition(exampleNotifyFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(
         messageWithUnknownListValue,
         definition,
@@ -1280,6 +996,127 @@ Not provided`)
       expect(output).toContain('# Who are your favourite LotR characters?')
       expect(output).not.toContain('Sauron')
       expect(output).not.toContain('* Gandalf')
+    })
+
+    it('should skip optional checkbox fields with an empty array', () => {
+      const output = formatOptionalListForm({ optionalCharacters: [] }, [
+        { companionName: 'Sam' }
+      ])
+
+      expect(output).toContain('# Your name\n\nTest User')
+      expect(output).not.toContain('# Any other characters?')
+    })
+
+    it('should skip optional list fields where no list item matches the value', () => {
+      const output = formatOptionalListForm(
+        { optionalCharacters: ['Sauron'] },
+        [{ companionName: 'Sam' }]
+      )
+
+      expect(output).toContain('# Your name\n\nTest User')
+      expect(output).not.toContain('# Any other characters?')
+      expect(output).not.toContain('Sauron')
+    })
+
+    it('should include optional checkbox fields that have been answered', () => {
+      const output = formatOptionalListForm({ optionalCharacters: ['Bilbo'] }, [
+        { companionName: 'Sam' }
+      ])
+
+      expect(output).toContain('# Any other characters?\n\nBilbo')
+    })
+
+    it('should skip repeater components with an undefined value', () => {
+      const output = formatOptionalListForm({}, [
+        { companionName: 'Sam', companionFriends: undefined },
+        { companionFriends: ['Frodo'] }
+      ])
+
+      expect(output).toContain('# Companion 1\n\n## Companion name\n\nSam')
+      expect(output).not.toContain(
+        '# Companion 1\n\n## Companion name\n\nSam\n\n## Companion friends'
+      )
+      // The second item is missing its name key entirely
+      expect(output).toContain('# Companion 2\n\n## Companion friends\n\nFrodo')
+    })
+
+    it('should skip optional repeater checkbox fields with an empty array', () => {
+      const output = formatOptionalListForm({}, [
+        { companionName: 'Sam', companionFriends: [] },
+        { companionName: 'Merry', companionFriends: ['Frodo', 'Bilbo'] }
+      ])
+
+      expect(output).toBe(`# Your name
+
+Test User
+
+# Companion 1
+
+## Companion name
+
+Sam
+
+# Companion 2
+
+## Companion name
+
+Merry
+
+## Companion friends
+
+* Frodo
+* Bilbo`)
+    })
+
+    it('should skip optional repeater list fields where no list item matches the value', () => {
+      const output = formatOptionalListForm({}, [
+        { companionName: 'Sam', companionFriends: ['Sauron'] }
+      ])
+
+      expect(output).toBe(`# Your name
+
+Test User
+
+# Companion 1
+
+## Companion name
+
+Sam`)
+    })
+
+    it.each([
+      { description: 'undefined', value: undefined },
+      { description: 'null', value: null },
+      { description: 'an empty string', value: '' },
+      { description: 'an empty array', value: [] },
+      { description: 'an unmatched list value', value: ['Sauron'] }
+    ])(
+      'should not show an optional repeater question answered with $description',
+      ({ value }) => {
+        const output = formatOptionalListForm({}, [
+          { companionName: 'Sam', companionFriends: value }
+        ])
+
+        expect(output).toBe(`# Your name
+
+Test User
+
+# Companion 1
+
+## Companion name
+
+Sam`)
+      }
+    )
+
+    it('should drop repeater items where only optional components are empty', () => {
+      const output = formatOptionalListForm({}, [
+        { companionName: 'Sam' },
+        { companionName: null, companionFriends: [] }
+      ])
+
+      expect(output).toContain('# Companion 1')
+      expect(output).not.toContain('# Companion 2')
     })
   })
 
@@ -1294,11 +1131,8 @@ Not provided`)
           })
         }
       })
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(legacyGraphFormMessage, definition, translator)
 
       // Should include main form fields
@@ -1312,11 +1146,8 @@ Not provided`)
 
     it('should handle legacy V1 form repeaters', () => {
       const definition = buildDefinition(legacyGraphFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(legacyGraphFormMessage, definition, translator)
 
       // Should include repeater data
@@ -1328,11 +1159,8 @@ Not provided`)
 
     it('should handle legacy V1 form file uploads', () => {
       const definition = buildDefinition(legacyGraphFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(legacyGraphFormMessage, definition, translator)
 
       // Should include file upload without links
@@ -1342,11 +1170,8 @@ Not provided`)
 
     it('should handle legacy V1 form radio selections', () => {
       const definition = buildDefinition(legacyGraphFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(legacyGraphFormMessage, definition, translator)
 
       // Should include radio selection
@@ -1356,19 +1181,11 @@ Not provided`)
 
     it('should match snapshot for legacy V1 form', () => {
       const definition = buildDefinition(legacyGraphFormDefinition)
-      const translator = createTestTranslator(
-        testFormMetadata,
-        definition,
-        EN_GB
-      )
+      const formModel = new FormModel(definition, { basePath: '/' })
+      const translator = formModel.createTranslator(EN_GB)
       const output = formatter(legacyGraphFormMessage, definition, translator)
 
       expect(output).toMatchSnapshot()
     })
   })
 })
-
-/**
- * @import { FormDefinition, FormMetadata } from '@defra/forms-model'
- * @import { Translator } from '@defra/forms-engine-plugin/types'
- */
