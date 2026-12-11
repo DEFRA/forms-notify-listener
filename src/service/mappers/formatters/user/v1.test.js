@@ -1084,6 +1084,31 @@ Test User
 Sam`)
     })
 
+    it.each([
+      { description: 'undefined', value: undefined },
+      { description: 'null', value: null },
+      { description: 'an empty string', value: '' },
+      { description: 'an empty array', value: [] },
+      { description: 'an unmatched list value', value: ['Sauron'] }
+    ])(
+      'should not show an optional repeater question answered with $description',
+      ({ value }) => {
+        const output = formatOptionalListForm({}, [
+          { companionName: 'Sam', companionFriends: value }
+        ])
+
+        expect(output).toBe(`# Your name
+
+Test User
+
+# Companion 1
+
+## Companion name
+
+Sam`)
+      }
+    )
+
     it('should drop repeater items where only optional components are empty', () => {
       const output = formatOptionalListForm({}, [
         { companionName: 'Sam' },

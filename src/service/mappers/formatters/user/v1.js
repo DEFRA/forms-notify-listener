@@ -41,6 +41,53 @@ function shouldSkipOptionalField(field, richFormValue) {
 }
 
 /**
+ * Build the question lines for a main form entry (non-repeater field)
+ * @param {Component | undefined} field
+ * @param {unknown} richFormValue
+ * @param {Translator} translator
+ * @returns {string[] | undefined} the question lines, or undefined when the entry is skipped
+ */
+function buildMainQuestionLines(field, richFormValue, translator) {
+  if (!(field instanceof FormComponent)) {
+    return undefined
+  }
+
+  if (
+    shouldSkipOptionalField(
+      field,
+      /** @type {RichFormValue | null} */ (richFormValue)
+    )
+  ) {
+    return undefined
+  }
+
+  const answer = field.getDisplayStringFromFormValue(
+    /** @type {any} */ (richFormValue),
+    translator
+  )
+
+  // Also skip if optional and the display string is empty
+  if (!field.options.required && answer === '') {
+    return undefined
+  }
+
+  const label = escapeContent(
+    translator.tComponent(/** @type {ComponentDef} */ (field), 'title')
+  )
+
+  // Questions use heading level 1 (#), with the answer line(s) beneath
+  return [
+    `# ${label}\n`,
+    generateFieldLine(
+      answer,
+      field,
+      /** @type {RichFormValue} */ (richFormValue),
+      translator
+    )
+  ]
+}
+
+/**
  * Process main form entries (non-repeater fields)
  * @param {FormAdapterSubmissionMessage} formSubmissionMessage
  * @param {FormModel} formModel
@@ -48,8 +95,6 @@ function shouldSkipOptionalField(field, richFormValue) {
  * @returns {Map<string, string[]>}
  */
 function processMainEntries(formSubmissionMessage, formModel, translator) {
-  const { tComponent } = translator
-
   const componentMap = new Map()
 
   const mainEntries = Object.entries({
@@ -58,52 +103,67 @@ function processMainEntries(formSubmissionMessage, formModel, translator) {
   })
 
   for (const [key, richFormValue] of mainEntries) {
-    const field = formModel.componentMap.get(key)
-
-    if (!(field instanceof FormComponent)) {
-      continue
-    }
-
-    if (
-      shouldSkipOptionalField(
-        field,
-        /** @type {RichFormValue | null} */ (richFormValue)
-      )
-    ) {
-      continue
-    }
-
-    const answer = field.getDisplayStringFromFormValue(
-      /** @type {any} */ (richFormValue),
+    const questionLines = buildMainQuestionLines(
+      formModel.componentMap.get(key),
+      richFormValue,
       translator
     )
 
-    // Also skip if optional and the display string is empty
-    if (!field.options.required && answer === '') {
-      continue
+    if (questionLines) {
+      componentMap.set(key, questionLines)
     }
-
-    const questionLines = /** @type {string[]} */ ([])
-    const label = escapeContent(
-      tComponent(/** @type {ComponentDef} */ (field), 'title')
-    )
-
-    // Questions use heading level 1 (#)
-    questionLines.push(`# ${label}\n`)
-
-    // Generate the answer line(s)
-    const answerLine = generateFieldLine(
-      answer,
-      field,
-      /** @type {RichFormValue} */ (/** @type {unknown} */ (richFormValue)),
-      translator
-    )
-    questionLines.push(answerLine)
-
-    componentMap.set(key, questionLines)
   }
 
   return componentMap
+}
+
+/**
+ * Build the question and answer lines for one component of a repeater item
+ * @param {FormComponent} componentField
+ * @param {RichFormValue | null | undefined} componentValue
+ * @param {Translator} translator
+ * @returns {string[]} the lines, or an empty array when the component is skipped
+ */
+function buildRepeaterComponentLines(
+  componentField,
+  componentValue,
+  translator
+) {
+  // Skip if no value
+  if (
+    componentValue === null ||
+    componentValue === undefined ||
+    componentValue === ''
+  ) {
+    return []
+  }
+
+  const componentAnswer = componentField.getDisplayStringFromFormValue(
+    /** @type {any} */ (componentValue),
+    translator
+  )
+
+  // Skip if optional and the display string is empty (e.g. an empty checkbox array)
+  const isRequired = componentField.options?.required ?? true
+
+  if (!isRequired && componentAnswer === '') {
+    return []
+  }
+
+  const componentLabel = escapeContent(
+    translator.tComponent(/** @type {ComponentDef} */ (componentField), 'title')
+  )
+
+  // Question text uses heading level 2 (##), answer beneath with blank line separation
+  return [
+    `## ${componentLabel}\n`,
+    generateFieldLine(
+      componentAnswer,
+      /** @type {Component} */ (/** @type {unknown} */ (componentField)),
+      componentValue,
+      translator
+    )
+  ]
 }
 
 /**
@@ -115,48 +175,13 @@ function processMainEntries(formSubmissionMessage, formModel, translator) {
  * @returns {string[]}
  */
 function processRepeaterItem(itemLabel, componentFields, itemData, translator) {
-  const { tComponent } = translator
-  const answerLines = /** @type {string[]} */ ([])
-
-  for (const componentField of componentFields) {
-    const componentValue = itemData[componentField.name]
-
-    // Skip if no value
-    if (
-      componentValue === null ||
-      componentValue === undefined ||
-      componentValue === ''
-    ) {
-      continue
-    }
-
-    const componentAnswer = componentField.getDisplayStringFromFormValue(
-      /** @type {any} */ (componentValue),
+  const answerLines = componentFields.flatMap((componentField) =>
+    buildRepeaterComponentLines(
+      componentField,
+      itemData[componentField.name],
       translator
     )
-
-    // Skip if optional and the display string is empty (e.g. an empty checkbox array)
-    const isRequired = componentField.options?.required ?? true
-
-    if (!isRequired && componentAnswer === '') {
-      continue
-    }
-
-    const componentLabel = escapeContent(
-      tComponent(/** @type {ComponentDef} */ (componentField), 'title')
-    )
-
-    // Question text uses heading level 2 (##), answer beneath with blank line separation
-    answerLines.push(
-      `## ${componentLabel}\n`,
-      generateFieldLine(
-        componentAnswer,
-        /** @type {Component} */ (/** @type {unknown} */ (componentField)),
-        componentValue,
-        translator
-      )
-    )
-  }
+  )
 
   // Drop the item entirely when none of its components hold a value
   if (!answerLines.length) {
